@@ -1,23 +1,69 @@
-import { useEffect, useRef, useState } from "react"
 import Markdown from "markdown-to-jsx"
+import { useEffect, useRef, useState } from "react"
 
 import "./style.css"
-import { loadSettings } from "~settings"
+
+import { loadSettings, precisionInstruction } from "~settings"
 import { streamChatCompletion } from "~stream-chat"
 import { getActiveTabPageText } from "~tab-content"
+
+function LoadingMark() {
+  return (
+    <div className="easy-read-loader-shell" aria-hidden role="presentation">
+      <div className="easy-read-loader">
+        <span className="easy-read-loader-line" />
+        <span className="easy-read-loader-line" />
+        <span className="easy-read-loader-line" />
+      </div>
+    </div>
+  )
+}
 
 function SidePanel() {
   const [url, setUrl] = useState("")
   const [summary, setSummary] = useState("")
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      const u = tabs[0]?.url
-      if (u) setUrl(u)
-    })
+    const sync = () => {
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        const u = tabs[0]?.url
+        if (u) setUrl(u)
+      })
+    }
+    sync()
+
+    const onActivated = (info: chrome.tabs.TabActiveInfo) => {
+      chrome.windows.getCurrent((w) => {
+        if (w.id == null || w.id !== info.windowId) return
+        chrome.tabs.get(info.tabId, (tab) => {
+          if (chrome.runtime.lastError) return
+          if (tab.url) setUrl(tab.url)
+        })
+      })
+    }
+
+    const onUpdated = (
+      tabId: number,
+      changeInfo: chrome.tabs.TabChangeInfo
+    ) => {
+      if (changeInfo.url === undefined) return
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (tabs[0]?.id === tabId) setUrl(changeInfo.url!)
+      })
+    }
+
+    chrome.tabs.onActivated.addListener(onActivated)
+    chrome.tabs.onUpdated.addListener(onUpdated)
+
+    return () => {
+      chrome.tabs.onActivated.removeListener(onActivated)
+      chrome.tabs.onUpdated.removeListener(onUpdated)
+    }
   }, [])
 
   const summarize = async () => {
@@ -36,7 +82,8 @@ function SidePanel() {
     abortRef.current?.abort()
     abortRef.current = new AbortController()
     const signal = abortRef.current.signal
-    const systemPrompt = `你是阅读助手。根据用户提供的网页正文做简洁总结，使用符合 BCP-47 语言标签「${settings.summaryLang}」的语言书写全文。`
+    const systemPrompt = `你是阅读助手。根据用户提供的网页正文做总结，全文使用符合 BCP-47 语言标签「${settings.summaryLang}」的语言书写。
+表达要求：${precisionInstruction(settings.translationPrecision)}`
     setBusy(true)
     try {
       await streamChatCompletion({
@@ -58,33 +105,63 @@ function SidePanel() {
     }
   }
 
+  const copyLinkAndSummary = async () => {
+    const link = url.trim()
+    const body = summary.trim()
+    if (!body) return
+    const payload = `链接：${link || "（无）"}\n\n---\n\n${body}`
+    try {
+      await navigator.clipboard.writeText(payload)
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
+      setCopied(true)
+      copiedTimerRef.current = setTimeout(() => {
+        setCopied(false)
+        copiedTimerRef.current = null
+      }, 2000)
+    } catch {
+      setErr("复制失败")
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
+    }
+  }, [])
+
   return (
-    <main className="flex min-h-screen flex-col gap-3 p-4 text-sm text-gray-800">
-      <h1 className="text-base font-semibold text-gray-900">Easy read</h1>
-      <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-gray-600">当前页面地址</span>
-        <input
-          type="text"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          className="w-full rounded border border-gray-300 px-2 py-1.5 text-xs text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          spellCheck={false}
-        />
-      </label>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void summarize()}
-        className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1">
-        {busy ? "总结中…" : "总结"}
-      </button>
+    <main className="box-border flex h-screen max-h-screen flex-col gap-3 overflow-hidden p-4 text-sm text-gray-800">
+      <input
+        type="text"
+        value={url}
+        onChange={(e) => setUrl(e.target.value)}
+        className="w-full rounded border border-gray-300 px-2 py-1.5 text-xs text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        spellCheck={false}
+      />
+      <div className="flex shrink-0 gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void summarize()}
+          className="min-w-0 flex-1 rounded-lg bg-blue-700 px-3 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1">
+          {busy ? "总结中…" : "总结"}
+        </button>
+        <button
+          type="button"
+          disabled={!summary.trim()}
+          onClick={() => void copyLinkAndSummary()}
+          className="shrink-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-1">
+          {copied ? "已复制" : "复制"}
+        </button>
+      </div>
       {err ? <p className="text-xs text-red-600">{err}</p> : null}
-      <div className="easy-read-md min-h-[120px] flex-1 overflow-auto rounded border border-gray-200 bg-gray-50 p-3 text-xs leading-relaxed text-gray-800">
-        {busy && !summary ? (
-          <span className="text-gray-500">…</span>
-        ) : (
-          <Markdown>{summary}</Markdown>
-        )}
+      <div
+        className={
+          busy && !summary
+            ? "easy-read-md box-border flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded border border-gray-200 bg-gray-50 p-3 text-xs leading-relaxed text-gray-800"
+            : "easy-read-md box-border min-h-0 flex-1 overflow-y-auto overflow-x-hidden rounded border border-gray-200 bg-gray-50 p-3 text-xs leading-relaxed text-gray-800"
+        }>
+        {busy && !summary ? <LoadingMark /> : <Markdown>{summary}</Markdown>}
       </div>
     </main>
   )

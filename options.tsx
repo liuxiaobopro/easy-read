@@ -4,9 +4,16 @@ import "./style.css"
 import {
   DEFAULT_SETTINGS,
   type EasyReadSettings,
+  type TranslationPrecision,
   loadSettings,
   saveSettings
 } from "~settings"
+
+const PRECISION_OPTIONS: { value: TranslationPrecision; label: string }[] = [
+  { value: "brief", label: "简略（更快，概括为主）" },
+  { value: "standard", label: "标准（平衡）" },
+  { value: "precise", label: "精确（更贴原文与术语）" }
+]
 
 const LANG_OPTIONS: { value: string; label: string }[] = [
   { value: "zh-CN", label: "简体中文" },
@@ -86,6 +93,21 @@ function OptionsPage() {
             onChange={(e) => update("summaryLang", e.target.value)}
             className="rounded border border-gray-300 bg-white px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
             {LANG_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="font-medium text-gray-700">翻译 / 总结精确度</span>
+          <select
+            value={form.translationPrecision}
+            onChange={(e) =>
+              update("translationPrecision", e.target.value as TranslationPrecision)
+            }
+            className="rounded border border-gray-300 bg-white px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
+            {PRECISION_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
