@@ -6,7 +6,10 @@ chrome.runtime.onInstalled.addListener(() => {
       contexts: ["action"]
     })
   })
+  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
 })
+
+void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
 
 chrome.contextMenus.onClicked.addListener((info) => {
   if (info.menuItemId === "easy-read-options") {

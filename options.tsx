@@ -18,7 +18,7 @@ const LANG_OPTIONS: { value: string; label: string }[] = [
 
 function OptionsPage() {
   const [form, setForm] = useState<EasyReadSettings>(DEFAULT_SETTINGS)
-  const [saved, setSaved] = useState(false)
+  const [hint, setHint] = useState<"saved" | "reset" | null>(null)
 
   useEffect(() => {
     loadSettings().then(setForm)
@@ -26,13 +26,20 @@ function OptionsPage() {
 
   const update = <K extends keyof EasyReadSettings>(key: K, value: EasyReadSettings[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }))
-    setSaved(false)
+    setHint(null)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     await saveSettings(form)
-    setSaved(true)
+    setHint("saved")
+  }
+
+  const handleReset = async () => {
+    const next = { ...DEFAULT_SETTINGS }
+    setForm(next)
+    await saveSettings(next)
+    setHint("reset")
   }
 
   return (
@@ -47,6 +54,17 @@ function OptionsPage() {
             onChange={(e) => update("baseUrl", e.target.value)}
             className="rounded border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             placeholder="https://api.openai.com/v1"
+            autoComplete="off"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="font-medium text-gray-700">模型</span>
+          <input
+            type="text"
+            value={form.model}
+            onChange={(e) => update("model", e.target.value)}
+            className="rounded border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            placeholder="gpt-4o-mini"
             autoComplete="off"
           />
         </label>
@@ -74,13 +92,20 @@ function OptionsPage() {
             ))}
           </select>
         </label>
-        <div className="flex items-center gap-3 pt-1">
+        <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
             type="submit"
             className="rounded-lg bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1">
             保存
           </button>
-          {saved ? <span className="text-green-600">已保存</span> : null}
+          <button
+            type="button"
+            onClick={() => void handleReset()}
+            className="rounded-lg border border-gray-300 bg-white px-4 py-2 font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-1">
+            重置参数
+          </button>
+          {hint === "saved" ? <span className="text-green-600">已保存</span> : null}
+          {hint === "reset" ? <span className="text-green-600">已重置</span> : null}
         </div>
       </form>
     </main>

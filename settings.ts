@@ -1,11 +1,13 @@
 export type EasyReadSettings = {
   baseUrl: string
+  model: string
   apiKey: string
   summaryLang: string
 }
 
 export const DEFAULT_SETTINGS: EasyReadSettings = {
-  baseUrl: "https://api.openai.com/v1",
+  baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  model: "qwen3.5-35b-a3b",
   apiKey: "",
   summaryLang: "zh-CN"
 }
