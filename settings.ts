@@ -29,7 +29,11 @@ export function precisionInstruction(p: TranslationPrecision): string {
 
 const KEY = "easyReadSettings"
 
-const PRECISION_SET: ReadonlySet<string> = new Set(["brief", "standard", "precise"])
+const PRECISION_SET: ReadonlySet<string> = new Set([
+  "brief",
+  "standard",
+  "precise"
+])
 
 export async function loadSettings(): Promise<EasyReadSettings> {
   const data = await chrome.storage.sync.get(KEY)

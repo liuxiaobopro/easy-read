@@ -5,6 +5,7 @@ import "./style.css"
 
 import { loadSettings, precisionInstruction } from "~settings"
 import { streamChatCompletion } from "~stream-chat"
+import { saveSummaryRecord } from "~summary-store"
 import { getActiveTabPageText } from "~tab-content"
 
 function LoadingMark() {
@@ -84,6 +85,7 @@ function SidePanel() {
     const signal = abortRef.current.signal
     const systemPrompt = `你是阅读助手。根据用户提供的网页正文做总结，全文使用符合 BCP-47 语言标签「${settings.summaryLang}」的语言书写。
 表达要求：${precisionInstruction(settings.translationPrecision)}`
+    let full = ""
     setBusy(true)
     try {
       await streamChatCompletion({
@@ -94,9 +96,19 @@ function SidePanel() {
         userContent: `网页地址（仅供参考）：${url}\n\n---\n\n${text}`,
         signal,
         onDelta: (chunk) => {
-          setSummary((prev) => prev + chunk)
+          full += chunk
+          setSummary(full)
         }
       })
+      const content = full.trim()
+      if (content) {
+        await saveSummaryRecord({
+          url: url.trim(),
+          model: settings.model.trim(),
+          lang: settings.summaryLang,
+          content
+        })
+      }
     } catch (e) {
       if ((e as Error).name === "AbortError") return
       setErr((e as Error).message || "请求失败")
